@@ -8,11 +8,41 @@
   html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; }
   #scene { display: block; background: #000; }
+
+  /* 背景音乐按钮 */
+  .bgm-btn {
+    position: fixed; right: 22px; bottom: 22px; z-index: 10;
+    width: 46px; height: 46px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: #ffd6e6; font-size: 21px; line-height: 1;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 158, 198, 0.45);
+    box-shadow: 0 0 16px rgba(255, 120, 180, 0.20);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    cursor: pointer; -webkit-user-select: none; user-select: none;
+    transition: background .25s, transform .18s, opacity .25s;
+    opacity: .78;
+  }
+  .bgm-btn:hover { background: rgba(255, 158, 198, 0.16); opacity: 1; }
+  .bgm-btn:active { transform: scale(0.94); }
+  .bgm-btn.on {
+    opacity: .92;
+    animation: bgmPulse 2.6s ease-in-out infinite;
+  }
+  @keyframes bgmPulse {
+    0%, 100% { box-shadow: 0 0 12px rgba(255, 120, 180, 0.22); }
+    50%      { box-shadow: 0 0 26px rgba(255, 120, 180, 0.55); }
+  }
+  @media (max-width: 520px) {
+    .bgm-btn { width: 40px; height: 40px; right: 14px; bottom: 14px; font-size: 18px; }
+  }
 </style>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Great+Vibes&display=swap" />
 </head>
 <body>
 <canvas id="scene"></canvas>
+<audio id="bgm" src="./bgm.mp3" loop preload="auto"></audio>
+<div id="bgmBtn" class="bgm-btn" role="button" tabindex="0" aria-label="背景音乐">♪</div>
 <script>
 (function () {
   'use strict';
@@ -378,6 +408,68 @@
   } else {
     requestAnimationFrame(loop);
   }
+})();
+</script>
+<script>
+/* ============ 背景音乐 ============ */
+(function () {
+  'use strict';
+  var bgm = document.getElementById('bgm');
+  var btn = document.getElementById('bgmBtn');
+  if (!bgm || !btn) return;
+
+  var TARGET = 0.5;      // 目标音量
+  var userPaused = false;
+  var fading = null;
+
+  function fadeTo(to, ms) {
+    if (fading) clearInterval(fading);
+    var from = bgm.volume, steps = Math.max(1, Math.round(ms / 60)), i = 0;
+    fading = setInterval(function () {
+      i++;
+      var v = from + (to - from) * (i / steps);
+      bgm.volume = Math.min(1, Math.max(0, v));
+      if (i >= steps) { clearInterval(fading); fading = null; }
+    }, 60);
+  }
+
+  function syncBtn() {
+    var playing = !bgm.paused && !bgm.ended;
+    btn.textContent = playing ? '♫' : '♪';
+    btn.className = 'bgm-btn' + (playing ? ' on' : '');
+    btn.setAttribute('aria-label', playing ? '关闭背景音乐' : '播放背景音乐');
+  }
+
+  function tryPlay() {
+    if (userPaused || !bgm.paused) return;
+    bgm.volume = 0;
+    var p = bgm.play();
+    if (p && p.then) {
+      p.then(function () { fadeTo(TARGET, 2200); }).catch(function () { /* 等用户手势 */ });
+    }
+  }
+
+  // 浏览器禁止自动出声，第一次点击/按键/触摸时自动开始
+  function unlock() { tryPlay(); }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, unlock, { passive: true });
+  });
+
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (bgm.paused) { userPaused = false; tryPlay(); }
+    else { userPaused = true; bgm.pause(); }
+  });
+  btn.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); }
+  });
+
+  bgm.addEventListener('play', syncBtn);
+  bgm.addEventListener('pause', syncBtn);
+  bgm.addEventListener('loadedmetadata', syncBtn);
+
+  syncBtn();
+  tryPlay();   // 部分浏览器/离线打开时可以直接播放
 })();
 </script>
 </body>
